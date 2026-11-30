@@ -55,7 +55,8 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         dmidecode \
         smartmontools \
         lm_sensors && \
-    dnf clean all
+    dnf clean all && \
+    rm -rf /var/cache/* /var/log/dnf5.log /run/dnf /run/cockpit
 
 COPY podman/registries.conf /etc/containers/registries.conf
 
