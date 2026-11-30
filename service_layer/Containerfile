@@ -55,8 +55,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         dmidecode \
         smartmontools \
         lm_sensors && \
-    dnf clean all && \
-    ostree container commit
+    dnf clean all
 
 COPY podman/registries.conf /etc/containers/registries.conf
 
@@ -70,8 +69,7 @@ COPY firewall/trusted.xml /etc/firewalld/zones/trusted.xml
 COPY firewall/public.xml /etc/firewalld/zones/public.xml
 
 RUN systemctl enable \
-        smb.service nfs-server.service cockpit.socket var-mnt-s3.mount firewalld.service fail2ban.service && \
-        ostree container commit
+        smb.service nfs-server.service cockpit.socket var-mnt-s3.mount firewalld.service fail2ban.service
 
 # KubeSolo
 RUN curl -fsSL -o /tmp/kubesolo.tar.gz \
@@ -113,5 +111,7 @@ COPY k8s/kubesolo.service /usr/lib/systemd/system/kubesolo.service
 COPY k8s/flux-sync.yaml /usr/share/homeserver/flux/flux-sync.yaml
 COPY k8s/flux-bootstrap.service /usr/lib/systemd/system/flux-bootstrap.service
 
-RUN systemctl enable kubesolo.service flux-bootstrap.service core-shell.service && \
-    ostree container commit
+RUN systemctl enable kubesolo.service flux-bootstrap.service core-shell.service
+
+# Проверка образа (замена устаревшего `ostree container commit`, который в FCOS 45 падает)
+RUN bootc container lint

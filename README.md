@@ -24,14 +24,51 @@ coreos-installer iso customize --force --dest-device /dev/vda --dest-ignition ./
 
 ## System 
 
-Prepare service layer. Build imagem with all necessary tools
+Prepare service layer. Build image with all necessary tools.
+
+### Automatic build (GitHub Actions)
+
+The image is built and published automatically by the workflow `.github/workflows/build-image.yml`. It runs:
+
+- on every push to `main` that changes `service_layer/**` or the workflow file itself;
+- manually from the **Actions** tab (`workflow_dispatch`).
+
+The workflow computes the next version, builds `service_layer/Containerfile`, pushes the image to `ghcr.io/fedextm/homeserver` with two tags (`vX.Y.Z` and `latest`), and then creates and pushes the git tag `vX.Y.Z`.
+
+### Versioning
+
+Versions follow `vMAJOR.MINOR.PATCH` and are counted from the latest `vX.Y.Z` git tag. The bump level is set by a marker in the commit message:
+
+| Marker in commit message | Example change | Result (from `v1.4.2`) |
+|---|---|---|
+| `[bump:major]` | Breaking change: new Fedora major, reinstall/rebase steps required | `v2.0.0` |
+| `[bump:minor]` | New package, service or tool in the image | `v1.5.0` |
+| no marker | Fixes, version bumps of existing tools | `v1.4.3` |
+
+Examples:
+
+```bash
+git commit -m "Fix Containerfile for FCOS 45"                 # -> patch
+git commit -m "Add restic to the image [bump:minor]"         # -> minor
+git commit -m "Move to new storage layout [bump:major]"      # -> major
+```
+
+Notes:
+
+- Only the **last commit of a push** (`head_commit`) is checked. If you push several commits at once, put the marker in the last one.
+- Commits that don't touch `service_layer/` do not trigger a build, so their markers are ignored.
+- On the server, rebase to a pinned tag rather than `latest`:
+  `sudo rpm-ostree rebase ostree-unverified-registry:ghcr.io/fedextm/homeserver:vX.Y.Z`
+
+### Manual build (local testing)
 
 ```bash
 cd service_layer
 
-podman build -t ghcr.io/fedextm/homeserver:v01 -f Containerfile .
+podman build -t ghcr.io/fedextm/homeserver:test -f Containerfile .
 
-podman push ghcr.io/fedextm/homeserver:v01
+# Push only if you really need it; normally CI does this
+podman push ghcr.io/fedextm/homeserver:test
 ```
 
 ## After Rebooting

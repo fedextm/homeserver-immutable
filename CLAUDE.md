@@ -18,7 +18,7 @@
 
 ## Хост
 
-- ОС: Fedora CoreOS 44, поток stable. Работает на физическом железе (не ВМ), UEFI.
+- ОС: Fedora CoreOS 45, поток stable (базовый образ `45.20261030.3.1`, проверено 30.11.2026). Работает на физическом железе (не ВМ), UEFI.
 - Железо (снято с сервера 10.11.2026): мини-ПК на плате Intel Jasper Lake (`JSL MRD`, прошивка T8PRO001 от 25.10.2022), CPU Intel Celeron N5095 (4 ядра, 2.0 ГГц, без HT), 7.6 ГиБ ОЗУ + zram-своп 3.8 ГиБ, графика UHD (Jasper Lake, `/dev/dri/renderD128` — для транскодинга Plex), встроенный HD Audio (`/dev/snd`, для MPD), две сетевые карты Realtek RTL8111/8168 (`eth0`, `eth1`) и Wi-Fi RTL8821CE (не используется).
 - Накопители: системный SSD `sda` 238.5 ГБ (N900-256, `/boot`, `/sysroot`); данные — LVM `vg_data` из трёх HDD (`sdc` 1.9 ТБ, `sdd` 1.8 ТБ, `sde` 1.8 ТБ, итого 5.5 ТБ); зеркало — LVM `vg_backup` на одном HDD `sdb` Seagate FireCuda 4.5 ТБ. Диски называются `sdX`, а не `vda`; порядок букв может меняться между загрузками, поэтому в конфигах использовать пути LVM (`/dev/mapper/...`), а не `/dev/sdX`.
 - Имя: `homeserver.local`. Основной IP: `192.168.3.201` (`eth1`).
@@ -54,8 +54,8 @@
 - Собирается из Butane (`variant: fcos`, `version: 1.7.0`).
 - Секреты (`.auth.json` для ghcr.io, токены, ключи, `age.agekey`) подключаются через `local:` и **встраиваются в `config.ign`**.
 - `age.agekey` (приватный ключ SOPS) кладётся в `/etc/homeserver/age.agekey` (0600); `flux-bootstrap.service` при каждой загрузке создаёт из него секрет `flux-system/sops-age`. На уже работающий сервер Ignition не применится, файл кладётся руками (см. README).
-- **`config.ign` не должен лежать в git**: репозиторий публичный. Хранить только `.bu`, `config.ign` собирать локально. Файлы `config.ign` убраны из индекса и добавлены в `.gitignore`, но **в истории git остался старый `sys_layer/config.ign`** со встроенными `.auth.json` (токен ghcr.io) и `password_hash`. См. TODO ниже.
-- Подводные камни Ignition на FCOS 44:
+- **`config.ign` не должен лежать в git**: репозиторий публичный. Хранить только `.bu`, `config.ign` собирать локально. Файлы `config.ign` убраны из индекса и добавлены в `.gitignore`, но **в истории git остался старый `sys_layer/config.ign`** со встроенными `.auth.json` (токен ghcr.io) и `password_hash`.
+- Подводные камни Ignition (замечены на FCOS 44, на 45 не перепроверялись):
   - `primary_group` в пользователе требует, чтобы группа была объявлена в `passwd.groups`.
   - Ссылка `/etc/localtime` без `overwrite: true` падает, если файл уже есть в образе.
   - Регрессия SELinux-релейблинга при `home_dir` с симлинком (issue fedora-coreos-tracker #2216): `home_dir` не указывать или указывать `/var/home/...`.
@@ -65,9 +65,9 @@
 
 - База: `quay.io/fedora/fedora-coreos:stable`. Публикуется в `ghcr.io/fedextm/homeserver`.
 - **Пакеты ставить через `dnf`, а не `rpm-ostree install`.** Образ stable отстаёт от репозитория `updates`, а `rpm-ostree` не обновляет базовые пакеты ради зависимостей и падает с `conflicting requests`.
-- В Fedora 44 `nfs-utils-coreos` заменён на `nfs-client-utils`. Полный `nfs-utils` ставится поверх без конфликтов, swap не нужен.
+- Начиная с Fedora 44 `nfs-utils-coreos` заменён на `nfs-client-utils`. Полный `nfs-utils` ставится поверх без конфликтов, swap не нужен.
 - Слабые зависимости отключены: `--setopt=install_weak_deps=False`.
-- `ostree container commit` нужен в конце `RUN`, где ставятся пакеты. В `RUN` с одним `systemctl enable` не нужен.
+- `ostree container commit` **не использовать**: начиная с FCOS 45 он устарел и падает с `error: Not in an ostree-based container environment` (код 1). Вместо него в конце Containerfile один `RUN bootc container lint`.
 - `systemctl enable` для системных юнитов — без `--global` (он для пользовательских юнитов).
 - Бинарники класть в `/usr/bin`, **не в `/usr/local/bin`**: в FCOS `/usr/local` — это симлинк на `/var/usrlocal`, и он не обновляется вместе с образом.
 - Секреты в образ не класть никогда: образ уходит в реестр. Секреты доставляются через Ignition.
@@ -83,7 +83,7 @@
 
 ### KubeSolo
 
-- Версия v1.2.3 (в образе, `ARG KUBESOLO_VERSION`), на ноде Kubernetes 1.35.7 (проверено 10.11.2026). Версию сверять на живой ноде: `kubectl get node`. `kubectl` в образе новее сервера (1.37 против 1.35), это за пределами допустимого перекоса версий. Однонодовый Kubernetes в одном процессе, своя встроенная containerd.
+- Версия v1.3.1 (в образе, `ARG KUBESOLO_VERSION`, релиз 23.11.2026), внутри Kubernetes 1.36.6 (по `go.mod` релиза). Версию на ноде сверять: `kubectl get node`. В образе также `kubectl` v1.37.2 (в пределах допустимого перекоса ±1 минорная версия), flux CLI v2.10.1, crictl v1.37.0. Однонодовый Kubernetes в одном процессе, своя встроенная containerd.
 - Настройка через файл `/etc/kubesolo/config.yaml` (в репозитории `service_layer/k8s/kubesolo-config.yaml`, кладётся в образ с правами 600). Юнит запускает `kubesolo --config=/etc/kubesolo/config.yaml`. Что задано: `kubernetes.apiServer.extraSANs` (`192.168.3.201`, `homeserver.local`), `network.nodeIP`, `storage.localPath.enabled`, `storage.dbWALRepair`. Остальное по умолчанию. Проверка: `kubesolo --config=<файл> --print-config`.
   Переменные окружения `KUBESOLO_*` и флаги **перекрывают** файл, поэтому в `kubesolo.service` их не задавать. Применяется только при перезапуске.
   В юните остаются `KillMode=process`, `Delegate=yes`, `LimitRTPRIO=70`, `LimitMEMLOCK=infinity` (лимиты наследуются контейнерами, нужны MPD) и `After=var-mnt-data.mount`.
@@ -103,7 +103,7 @@ firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16
 
 #### Исправленный баг KubeSolo v1.2.0 (#199)
 
-В v1.2.0 функция `cleanStaleState` при каждом старте удаляла `/var/lib/kubesolo/containerd` целиком: образы скачивались заново после перезагрузки, а `systemctl restart kubesolo` создавал дубли всех подов (два процесса на одних данных: SQLite Plex, Transmission, Vault). Исправлено в v1.2.1 (вышел 29.09.2026). Пока образ на v1.2.0, **сервис `kubesolo` не перезапускать, только перезагружать машину целиком**. После перехода на образ с v1.2.1 перезапуск допустим, но на живом сервере сначала проверить `kubectl get pods -A` на дубли.
+В v1.2.0 функция `cleanStaleState` при каждом старте удаляла `/var/lib/kubesolo/containerd` целиком: образы скачивались заново после перезагрузки, а `systemctl restart kubesolo` создавал дубли всех подов (два процесса на одних данных: SQLite Plex, Transmission, Vault). Исправлено в v1.2.1 (вышел 29.09.2026), сервер уже на нём, `systemctl restart kubesolo` допустим.
 
 ### Flux
 
@@ -132,7 +132,7 @@ firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16
 | `pihole` | `docker.io/pihole/pihole:2026.04.1` | `hostNetwork`, `dnsPolicy: Default` | DNS + DHCP, `NET_ADMIN`, `SYS_TIME`, `SYS_NICE`; пароль из секрета `pihole-web` |
 | `backup` | `docker.io/library/alpine:3.24` | — | CronJob 03:30 Europe/Warsaw, `rsync` ставится в самом job'е (`apk add --no-cache rsync` при каждом запуске, не запечён в образ), см. ниже |
 
-`vault` (`docker.io/hashicorp/vault:2.1.1`, Service LoadBalancer, данные в `hostPath /var/mnt/data/ct_data/vault/data`, `api_addr = http://192.168.3.201:8200`) есть в `apps/vault/` и в `apps/kustomization.yaml`. Решение Kubernetes vs Podman Quadlet формально не закрыто, см. «Архитектурные оговорки».
+`vault` (`docker.io/hashicorp/vault:2.1.1`, Service LoadBalancer, данные в `hostPath /var/mnt/data/ct_data/vault/data`, `api_addr = http://192.168.3.201:8200`) есть в `apps/vault/` и в `apps/kustomization.yaml`.
 
 #### Бэкап `/var/mnt/data` → `/var/mnt/mirror`
 
@@ -145,7 +145,7 @@ firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16
 
 ### Архитектурные оговорки
 
-- **Pi-hole и Vault лучше держать на Podman Quadlet, а не в Kubernetes.** Pi-hole раздаёт DNS и DHCP всей сети, а KubeSolo после перезагрузки поднимается минутами, пока сеть сидит без DNS. Vault не должен зависеть от кластера, которому выдаёт секреты. Манифест Pi-hole в Kubernetes сделан по просьбе владельца; манифест Vault для Kubernetes в репозитории уже есть и работает, но решение, остаётся ли он в Kubernetes или уходит в Quadlet, ещё не принято.
+- **Pi-hole и Vault лучше держать на Podman Quadlet, а не в Kubernetes.** Pi-hole раздаёт DNS и DHCP всей сети, а KubeSolo после перезагрузки поднимается минутами, пока сеть сидит без DNS. Vault не должен зависеть от кластера, которому выдаёт секреты. Манифест Pi-hole в Kubernetes сделан по просьбе владельца; Vault тоже работает в Kubernetes.
 - KubeSolo официально не рекомендует соседство с другими контейнерными движками, а в FCOS встроен Podman. Пока конфликтов не замечено.
 - После каждого перезапуска пода Vault запечатан — `kubectl -n vault exec -it deploy/vault -- vault operator unseal` (по порогу ключей).
 
@@ -158,11 +158,9 @@ firewall-cmd --permanent --zone=trusted --add-source=10.43.0.0/16
 
 ## Незавершённое и планы
 
-- [x] ~~Обновить KubeSolo до релиза с исправлением #199~~ — в образе v1.2.1. Осталось применить образ на сервере (`rpm-ostree rebase`) и убедиться, что перезапуск больше не плодит дубли.
+- [x] ~~Обновить KubeSolo до релиза с исправлением #199~~ — исправлено с v1.2.1, сейчас в образе v1.3.1.
 - [x] ~~Перенести правила firewalld для `cni0` и сетей подов в `firewall/trusted.xml`~~ — уже сделано, см. `service_layer/firewall/trusted.xml`.
 - [x] ~~Убрать `config.ign` из git~~ — убран из индекса, добавлен в `.gitignore`.
-- [ ] Перевыпустить токен ghcr.io из `.auth.json` (остался в истории git; `password_hash` не критичен — вход по паролю закрыт, SSH только по ключам). Решить, чистить ли историю (`git filter-repo` + force-push).
-- [ ] Положить `age.agekey` на работающий сервер в `/etc/homeserver/age.agekey` до rebase на образ с новым `flux-bootstrap.service`, иначе юнит не дойдёт до `flux-sync.yaml`. Сделать резервную копию ключа age.
 - [ ] Секреты через Vault + External Secrets Operator: план есть (три Flux Kustomization `infra-controllers` → `infra-configs` → `homeserver` с `dependsOn`, ESO через HelmRelease, `ClusterSecretStore` с auth `kubernetes` к Vault на `192.168.3.201:8200`). Отложено.
 - [x] ~~Секреты в git через SOPS + age~~ — настроено (Pi-hole). Перенести остальные секреты, если они есть.
 - [ ] Vault: подумать о TLS и auto-unseal (версия образа закреплена, `api_addr` задан).
