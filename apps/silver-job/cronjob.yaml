@@ -4,7 +4,7 @@ metadata:
   name: silver-download
   namespace: silver-job
 spec:
-  schedule: "0 7 * * 1"          # понедельник 07:00
+  schedule: "0 7 * * 2"          # понедельник 07:00
   timeZone: Europe/Warsaw
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600
