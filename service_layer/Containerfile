@@ -73,8 +73,10 @@ RUN systemctl enable \
         smb.service nfs-server.service cockpit.socket var-mnt-s3.mount firewalld.service fail2ban.service
 
 # KubeSolo
+# musl-сборка: glibc-сборка v1.3.1 требует x86-64-v3 (AVX2), а Celeron N5095 умеет только v2
+# ("CPU ISA level is lower than required", kubesolo падает в цикле)
 RUN curl -fsSL -o /tmp/kubesolo.tar.gz \
-      "https://github.com/portainer/kubesolo/releases/download/${KUBESOLO_VERSION}/kubesolo-${KUBESOLO_VERSION}-linux-amd64.tar.gz" && \
+      "https://github.com/portainer/kubesolo/releases/download/${KUBESOLO_VERSION}/kubesolo-${KUBESOLO_VERSION}-linux-amd64-musl.tar.gz" && \
     tar -xzf /tmp/kubesolo.tar.gz -C /tmp && \
     install -m 0755 /tmp/kubesolo /usr/bin/kubesolo && \
     rm -rf /tmp/kubesolo*
