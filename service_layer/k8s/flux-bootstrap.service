@@ -6,6 +6,10 @@ Wants=kubesolo.service
 After=kubesolo.service basic.target
 Conflicts=shutdown.target
 Before=shutdown.target
+# Не больше 15 минут на запуск с учётом перезапусков, не больше 3 запусков в час
+JobTimeoutSec=15min
+StartLimitIntervalSec=1h
+StartLimitBurst=3
 
 [Service]
 Type=oneshot

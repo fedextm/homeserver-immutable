@@ -2,6 +2,9 @@
 Description=KubeSolo single-node Kubernetes
 Wants=network-online.target
 After=network-online.target var-mnt-data.mount
+# 10 падений за 15 минут — перестать перезапускать
+StartLimitIntervalSec=15min
+StartLimitBurst=10
 
 [Service]
 Type=simple
