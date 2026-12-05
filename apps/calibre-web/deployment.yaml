@@ -18,7 +18,7 @@ spec:
       containers:
         - name: calibre-web
           # образ linuxserver стартует от root (s6) и сам переключается на PUID/PGID
-          image: ghcr.io/linuxserver/calibre-web:0.6.27-ls404
+          image: ghcr.io/linuxserver/calibre-web:0.6.27-ls412
           env:
             - name: PUID
               value: "1000"
